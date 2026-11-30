@@ -125,6 +125,18 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
 .notes-panel p{font-size:17px;max-width:95ch;margin-bottom:8px}
 .slide aside{display:none}
 
+/* print / PDF export: one slide per 16:9 page, every doodle in its finished state */
+@page{size:1600px 900px;margin:0}
+@media print{
+  html,body{height:auto;overflow:visible;background:var(--paper)}
+  .viewport{position:static;overflow:visible}
+  .deck{position:static;transform:none!important;width:1600px;height:auto}
+  .slide{position:relative;visibility:visible;opacity:1;transition:none;box-shadow:none;width:1600px;height:900px;break-after:page;page-break-after:always;overflow:hidden;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .draw,.on .draw{animation:none;stroke-dashoffset:0}
+  .hl,.on .hl{transition:none;background-size:100% 74%}
+  .nav,.notes-panel{display:none}
+}
 @media (prefers-reduced-motion:reduce){
   .slide,.slide.on{transition:none}
   .draw{stroke-dashoffset:0}.on .draw{animation:none}
