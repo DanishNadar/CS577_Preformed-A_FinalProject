@@ -121,7 +121,7 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
 /* speaker notes: press N */
 .notes-panel{position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;background:#1d1a15;color:#f4ecd8;padding:20px 28px 26px;font:17px/1.55 var(--body);transform:translateY(105%);transition:transform .35s var(--ease);z-index:6}
 .notes-panel.open{transform:none}
-.notes-panel h4{font:400 24px/1 var(--marker);text-transform:uppercase;color:var(--yellow);margin-bottom:8px}
+.notes-panel h2{font:400 24px/1 var(--marker);text-transform:uppercase;color:var(--yellow);margin-bottom:8px}
 .notes-panel p{font-size:17px;max-width:95ch;margin-bottom:8px}
 .slide aside{display:none}
 
@@ -198,17 +198,189 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
   <svg class="doodle" style="left:72px;top:318px;width:860px;height:30px" viewBox="0 0 860 30" aria-hidden="true">
     <path class="draw" pathLength="1" stroke="var(--teal)" stroke-width="7" d="M6 16 C200 6 520 18 850 8 C640 18 360 26 90 24 C300 18 560 16 790 18" style="--d:.7s"/>
   </svg>
-  <div class="foot"><span class="who"><i style="background:var(--yellow)"></i>Danish Nadar · Omar Ashurbayov · Abdul Mueed Mohammed · Muhammad Ahmad Hasan</span><span class="where">CS 577 · Fall 2026 · 1 / 11 · 0:00</span></div>
-  <aside data-dur="0:30">
-    <p><b>Danish:</b> Hi everyone, we're team Pre-formed-A. Our paper is YOLOv1, "You Only Look Once", from CVPR 2016.</p>
-    <p>YOLO predicts every box in one pass by regression, and the paper says its loss only trains well because of two choices. First, the weights: coordinates count five times, empty cells count half. Second, it regresses the square root of width and height.</p>
-    <p>Our question is simple: are those tricks actually needed? We built it, then took each one away.</p>
+  <div class="foot"><span class="who"><i style="background:var(--yellow)"></i>Danish Nadar · Omar Ashurbayov · Abdul Mueed Mohammed · Muhammad Ahmad Hasan</span><span class="where">CS 577 · Fall 2026 · 1 / 7 · 0:00</span></div>
+  <aside data-dur="0:20">
+    <p><b>Danish:</b> Hi, we're team Pre-formed-A. Our paper is YOLOv1, which predicts every box in a single pass by regression. The paper says its loss only works because of two tricks: the loss weights, and square-root box sizes. We built it and took each trick away.</p>
   </aside>
 </section>
-
-<!-- ================= 2. ONE PASS ================= -->
-<section class="slide" data-speaker="Danish" data-color="yellow" data-time="0:30" aria-label="YOLO in one pass">
+<!-- ================= 2. SETUP ================= -->
+<section class="slide" data-speaker="Danish" data-color="yellow" data-time="0:20" aria-label="Our setup">
   <div class="stop"><span class="num">2<svg><use href="#numring"/></svg></span></div>
+  <h2>Small <span class="hl y">on purpose</span></h2>
+  <div class="panels" style="grid-template-columns:1.05fr 1fr;width:1456px;gap:40px">
+    <div class="panel"><h3>What we built</h3>
+      <p style="margin-bottom:10px"><b>Data:</b> 2,000 train / 500 val synthetic images, 112 × 112, with 1–3 shapes of 8–80 px. The boxes come from the exact rendered pixels.</p>
+      <p style="margin-bottom:10px"><b>Model:</b> 4 conv blocks + 2 FC layers, 3.64 M parameters.</p>
+      <p style="margin-bottom:10px"><b>Training:</b> Adam, lr 10<sup>−3</sup>, batch 32, 30 epochs, minutes per run on a laptop CPU.</p>
+      <p><b>Baseline:</b> mean IoU of the responsible box <span class="hl y num-t">0.576</span> after 30 epochs.</p>
+    </div>
+    <div class="panel"><h3>Where we differ from the paper</h3>
+      <table class="num-t">
+        <tr><th></th><th>Paper</th><th>Ours</th></tr>
+        <tr><td>Input</td><td>448 px</td><td>112 px</td></tr>
+        <tr><td>Backbone</td><td>24 conv, pretrained</td><td>4 conv, from scratch</td></tr>
+        <tr><td>Classes</td><td>20 (VOC)</td><td>3 shapes</td></tr>
+        <tr><td>Output head</td><td>linear</td><td>sigmoid</td></tr>
+        <tr><td>Optimizer</td><td>SGD + schedule</td><td>Adam, constant</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="note teal" style="left:1150px;top:96px;width:380px;transform:rotate(-3deg)">Every run seeded · 71 tests</div>
+  <div class="foot"><span class="who"><i style="background:var(--yellow)"></i>Danish</span><span class="bar"><span style="width:29%"></span></span><span class="where">2 / 7 · 0:20</span></div>
+  <aside data-dur="0:25">
+    <p><b>Danish:</b> YOLO cuts the image into a 7-by-7 grid, and each cell predicts two boxes. We kept it small so it trains on a laptop CPU: synthetic shapes with perfect labels, a four-layer model, and a baseline IoU of about 0.58.</p>
+    <p>Two differences from the paper matter later: a sigmoid output head and the Adam optimizer. Muhammad?</p>
+  </aside>
+</section>
+<!-- ================= 3. THE LOSS ================= -->
+<section class="slide" data-speaker="Muhammad" data-color="teal" data-time="0:45" aria-label="The loss">
+  <div class="stop"><span class="num">3<svg><use href="#numring"/></svg></span></div>
+  <h2>Five terms, <span class="hl t">two tricks</span></h2>
+  <div style="position:absolute;left:72px;top:250px;width:1000px;font-family:var(--math);font-size:38px;line-height:1.75">
+    <div><span class="m">L</span> = <span class="ring"><span class="m">λ</span><sub>coord</sub><svg style="stroke:#d4b200;stroke-width:4"><use href="#ring"/></svg></span> Σ 𝟙<sup>obj</sup> [(<span class="m">x</span> − <span class="m">x̂</span>)² + (<span class="m">y</span> − <span class="m">ŷ</span>)²]</div>
+    <div>&nbsp;&nbsp;+ <span class="m">λ</span><sub>coord</sub> Σ 𝟙<sup>obj</sup> [<span class="ring">(√<span class="m">w</span> − √<span class="m">ŵ</span>)² + (√<span class="m">h</span> − √<span class="m">ĥ</span>)²<svg style="stroke:var(--teal);stroke-width:4;--d:.9s;left:-3%;width:110%;top:-26%;height:152%"><use href="#ring"/></svg></span>]</div>
+    <div>&nbsp;&nbsp;+ Σ 𝟙<sup>obj</sup> (<span class="m">C</span> − <span class="m">Ĉ</span>)²</div>
+    <div>&nbsp;&nbsp;+ <span class="ring"><span class="m">λ</span><sub>noobj</sub><svg style="stroke:var(--pink);stroke-width:4;--d:1.2s"><use href="#ring"/></svg></span> Σ 𝟙<sup>noobj</sup> (<span class="m">C</span> − <span class="m">Ĉ</span>)²</div>
+    <div style="margin-top:26px">&nbsp;&nbsp;+ Σ 𝟙<sup>obj</sup> Σ<sub><span class="m">c</span></sub> (<span class="m">p</span>(<span class="m">c</span>) − <span class="m">p̂</span>(<span class="m">c</span>))²</div>
+  </div>
+  <div class="note" style="left:1130px;top:236px;width:400px">× 5: a box error counts 10× an empty-cell error</div>
+  <div class="note teal" style="left:1130px;top:430px;width:400px">√: the same pixel error costs more on a small box</div>
+  <div class="note pink" style="left:1130px;top:640px;width:400px">× 0.5: about 96 of 98 predictors per image are empty</div>
+  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
+    <path class="draw" pathLength="1" stroke="#b39600" stroke-width="3.5" d="M1115 262 C1000 232 600 232 300 234 C250 235 222 244 210 256" marker-end="url(#head)" style="--d:1.1s"/>
+    <path class="draw" pathLength="1" stroke="var(--teal-ink)" stroke-width="3.5" d="M1115 460 C1000 450 860 400 775 358" marker-end="url(#head)" style="--d:1.3s"/>
+    <path class="draw" pathLength="1" stroke="var(--pink-ink)" stroke-width="3.5" d="M1115 680 C1000 572 700 560 320 560 C260 560 228 556 205 546" marker-end="url(#head)" style="--d:1.5s"/>
+  </svg>
+  <div class="foot"><span class="who"><i style="background:var(--teal)"></i>Muhammad</span><span class="bar"><span style="width:43%"></span></span><span class="where">3 / 7 · 0:45</span></div>
+  <aside data-dur="0:45">
+    <p><b>Muhammad:</b> This is the paper's loss: five sum-squared terms, with the two tricks circled. Lambda-coord equals 5 boosts the box terms. Lambda-noobj equals 0.5 shrinks the empty-box term, which matters because about 96 of the 98 boxes in an image are empty.</p>
+    <p>And the size term uses square roots. If you work out the gradient, the same width error pulls about seven times harder on a small box than on a large one. That's the theory. Omar tested it.</p>
+  </aside>
+</section>
+<!-- ================= 4. RESULT 1 ================= -->
+<section class="slide" data-speaker="Omar" data-color="pink" data-time="1:30" aria-label="Equal weights collapse">
+  <div class="stop"><span class="num">4<svg><use href="#numring"/></svg></span></div>
+  <h2>Equal weights: <span class="hl p">training collapses</span></h2>
+  <figure class="print" style="left:72px;top:250px;width:860px;transform:rotate(-1.2deg)">
+    <img src="img/iouCurves.png" alt="Validation mean IoU per epoch for six loss variants over three seeds. unitWeights stays near 0.1 on two seeds while the paper loss reaches about 0.56.">
+    <figcaption>Validation mean IoU per epoch. Thin lines are single seeds.</figcaption>
+  </figure>
+  <div class="note" style="left:300px;top:394px;width:420px;font-size:30px;color:var(--pink-ink);transform:rotate(-2deg)">2 seeds stuck at 0.1 for all 30 epochs</div>
+  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
+    <path class="draw" pathLength="1" stroke="var(--pink-ink)" stroke-width="3.5" d="M560 470 C580 520 600 555 612 584" marker-end="url(#head)" style="--d:1.3s"/>
+  </svg>
+  <div style="position:absolute;left:1000px;top:250px;width:530px">
+    <div style="display:flex;gap:40px">
+      <div class="stat num-t">0.22<small><span class="chip" style="font-size:18px"><i style="background:var(--v-unit)"></i>unitWeights</span> mean IoU</small></div>
+      <div class="stat num-t">0.56<small><span class="chip" style="font-size:18px"><i style="background:var(--v-paper)"></i>paper</span> mean IoU</small></div>
+    </div>
+    <p style="margin-top:26px">At epoch 1 the gradient spikes to a peak norm of <b class="num-t">2,721</b>, against <b class="num-t">127</b> for the paper loss. The confidences get pushed to 0, the sigmoid head saturates, and two of the three seeds never recover.</p>
+    <p style="margin-top:16px">Neither weight alone does this: <span class="chip" style="font-size:20px"><i style="background:var(--v-noobj)"></i>unitNoobj</span> 0.56, <span class="chip" style="font-size:20px"><i style="background:var(--v-coord)"></i>unitCoord</span> 0.52. It's the <span class="hl p">ratio</span> that matters.</p>
+    <div style="display:flex;align-items:center;gap:16px;margin-top:22px">
+      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true"><path class="draw" pathLength="1" d="M8 32 L24 48 L54 10" stroke="var(--teal-ink)" stroke-width="7" style="--d:1.2s"/></svg>
+      <span class="note" style="position:static;font-size:40px">Paper's claim: supported</span>
+    </div>
+  </div>
+  <div class="foot"><span class="who"><i style="background:var(--pink)"></i>Omar</span><span class="bar"><span style="width:57%"></span></span><span class="where">4 / 7 · 1:30</span></div>
+  <aside data-dur="0:45">
+    <p><b>Omar:</b> We trained six loss variants, three seeds each, and the code refuses to run if anything but the loss differs.</p>
+    <p>First result: set both weights to 1 and training collapses. Mean IoU drops from 0.56 to 0.22. In the first epoch the gradient spikes past 2,700, the confidences get pushed to zero, the sigmoid saturates, and two of three seeds never recover. Neither weight alone does this. It's the ratio that matters, so the paper is right here.</p>
+  </aside>
+</section>
+<!-- ================= 5. RESULT 2 ================= -->
+<section class="slide" data-speaker="Omar" data-color="pink" data-time="2:15" aria-label="No square root, no worse">
+  <div class="stop"><span class="num">5<svg><use href="#numring"/></svg></span></div>
+  <h2>No square root: <span class="hl p">no worse</span></h2>
+  <figure class="print" style="left:72px;top:250px;width:820px;transform:rotate(1deg)">
+    <img src="img/iouBySize.png" alt="Final mean IoU by object size for six variants. directWh matches paper on small objects and beats it on large objects.">
+    <figcaption>Final mean IoU by object size, mean ± std over 3 seeds.</figcaption>
+  </figure>
+  <div class="note" style="left:200px;top:372px;width:260px;font-size:30px;color:var(--pink-ink);transform:rotate(-3deg)">Tied on small boxes</div>
+  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
+    <path class="draw" pathLength="1" stroke="var(--pink-ink)" stroke-width="3.5" d="M250 420 C246 440 240 458 232 478" marker-end="url(#head)" style="--d:1.3s"/>
+  </svg>
+  <div style="position:absolute;left:960px;top:250px;width:570px">
+    <table class="num-t" style="font-size:24px">
+      <tr><th></th><th><span class="chip" style="font-size:20px"><i style="background:var(--v-paper)"></i>paper</span></th><th><span class="chip" style="font-size:20px"><i style="background:var(--v-direct)"></i>directWh</span></th></tr>
+      <tr><td>Small objects</td><td>0.386</td><td>0.382</td></tr>
+      <tr><td>Large objects</td><td>0.758</td><td><b>0.794</b> (3/3 seeds)</td></tr>
+      <tr><td>Recall@0.5</td><td>0.286</td><td><b>0.427</b> (3/3)</td></tr>
+      <tr><td>IoU std over seeds</td><td>0.049</td><td><b>0.016</b></td></tr>
+    </table>
+    <p style="margin-top:20px">The square root was supposed to help <span class="hl p">small boxes</span>. It doesn't, here.</p>
+    <div style="display:flex;align-items:center;gap:16px;margin-top:16px">
+      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true"><path class="draw" pathLength="1" d="M12 12 L48 48 M48 12 L12 48" stroke="var(--pink-ink)" stroke-width="7" style="--d:1.2s"/></svg>
+      <span class="note pink" style="position:static;font-size:40px">Not supported on our task</span>
+    </div>
+    <p class="small" style="margin-top:10px">Our guesses, not yet tested: the sigmoid bounds w and h, Adam rescales updates, and our sizes span only 10×.</p>
+  </div>
+  <div class="foot"><span class="who"><i style="background:var(--pink)"></i>Omar</span><span class="bar"><span style="width:71%"></span></span><span class="where">5 / 7 · 2:15</span></div>
+  <aside data-dur="0:30">
+    <p><b>Omar:</b> The second result surprised us: dropping the square root didn't hurt. On small boxes, where it should help, it's a tie. On large boxes, plain width and height is better on every seed, and more stable. So on our task this trick isn't needed. Abdul?</p>
+  </aside>
+</section>
+<!-- ================= 6. mAP ================= -->
+<section class="slide" data-speaker="Abdul" data-color="lime" data-time="2:45" aria-label="Detection mAP">
+  <div class="stop"><span class="num">6<svg><use href="#numring"/></svg></span></div>
+  <h2>As a detector: <span class="hl b">bigger gaps</span></h2>
+  <figure class="print" style="left:72px;top:250px;width:840px;transform:rotate(-.8deg)">
+    <img src="img/mapByVariant.png" alt="mAP at IoU 0.5, 0.75 and 0.5 to 0.95 for six variants. directWh is highest; unitWeights is near zero.">
+    <figcaption>PASCAL VOC average precision on the validation split, 3 seeds.</figcaption>
+  </figure>
+  <div class="note" style="left:470px;top:410px;width:330px;font-size:30px;transform:rotate(-2deg)">Equal weights: almost no detections</div>
+  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
+    <path class="draw ink" pathLength="1" stroke-width="3.5" d="M470 450 C380 480 290 560 250 640" marker-end="url(#head)" style="--d:1.3s"/>
+  </svg>
+  <div style="position:absolute;left:980px;top:250px;width:550px">
+    <p style="font:400 34px/1 var(--marker);text-transform:uppercase;margin-bottom:12px">mAP @ IoU 0.5</p>
+    <div class="bars num-t" style="display:grid;grid-template-columns:200px 1fr;row-gap:14px;align-items:center;font-size:24px">
+      <span class="chip" style="font-size:20px"><i style="background:var(--v-paper)"></i>paper</span><span style="display:flex;align-items:center;gap:12px"><b style="display:block;height:26px;width:calc(0.380 * 560px);background:var(--v-paper);border-radius:3px 8px 4px 6px"></b>0.380</span>
+      <span class="chip" style="font-size:20px"><i style="background:var(--v-unit)"></i>unitWeights</span><span style="display:flex;align-items:center;gap:12px"><b style="display:block;height:26px;width:calc(0.011 * 560px);background:var(--v-unit)"></b>0.011</span>
+      <span class="chip" style="font-size:20px"><i style="background:var(--v-direct)"></i>directWh</span><span style="display:flex;align-items:center;gap:12px"><b style="display:block;height:26px;width:calc(0.493 * 560px);background:var(--v-direct);border-radius:3px 8px 4px 6px"></b>0.493</span>
+    </div>
+    <p style="margin-top:26px">Same ranking as IoU, but a gap of <b>+0.11</b> instead of +0.02, because mAP also scores the confidence.</p>
+    <p style="margin-top:16px">We retrained all 18 runs on a second machine. <span class="hl b">Every number matched</span>, to within 10<sup>−15</sup>.</p>
+  </div>
+  <div class="foot"><span class="who"><i style="background:var(--lime)"></i>Abdul</span><span class="bar"><span style="width:86%"></span></span><span class="where">6 / 7 · 2:45</span></div>
+  <aside data-dur="0:35">
+    <p><b>Abdul:</b> I evaluated all 18 models as real detectors. Same story, bigger gaps: mAP 0.38 for the paper loss, 0.01 with equal weights, 0.49 without the square root.</p>
+    <p>The weak spot for every loss is small objects, less than two grid cells wide. And I retrained all 18 runs on a second machine: every number matched exactly.</p>
+  </aside>
+</section>
+<!-- ================= 7. VERDICT ================= -->
+<section class="slide" data-speaker="Abdul" data-color="lime" data-time="3:20" aria-label="The verdict">
+  <div class="stop"><span class="num">7<svg><use href="#numring"/></svg></span></div>
+  <h2>The <span class="hl y">verdict</span></h2>
+  <div style="position:absolute;left:72px;top:250px;width:1000px">
+    <div style="display:flex;gap:22px;align-items:flex-start">
+      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true" style="margin-top:4px"><path class="draw" pathLength="1" d="M8 32 L24 48 L54 10" stroke="var(--teal-ink)" stroke-width="7" style="--d:.6s"/></svg>
+      <div><p style="font:400 50px/1.05 var(--marker);text-transform:uppercase"><span class="m" style="text-transform:none">λ</span>coord / <span class="m" style="text-transform:none">λ</span>noobj: needed</p>
+      <p style="margin-top:8px">Equal weights break detection on every seed (mAP 0.011), and IoU stays collapsed on 2 of 3. What matters is coordinates weighted well above the empty cells.</p></div>
+    </div>
+    <div style="display:flex;gap:22px;align-items:flex-start;margin-top:40px">
+      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true" style="margin-top:4px"><path class="draw" pathLength="1" d="M12 12 L48 48 M48 12 L12 48" stroke="var(--pink-ink)" stroke-width="7" style="--d:1s"/></svg>
+      <div><p style="font:400 50px/1.05 var(--marker);text-transform:uppercase">√w, √h: not needed here</p>
+      <p style="margin-top:8px">Direct w, h was as good or better, even on small objects. Small objects are limited by the grid, not by the loss.</p></div>
+    </div>
+    <p class="small" style="margin-top:40px">Caveats: synthetic shapes, a 4-layer model, 3 seeds, a sigmoid head and Adam. These results don't carry over to VOC.</p>
+  </div>
+  <div class="panel" style="position:absolute;left:1130px;top:256px;width:400px">
+    <h3>Who did what</h3>
+    <p style="font-size:23px"><b>Danish:</b> model, data, baseline</p>
+    <p style="font-size:23px;margin-top:6px"><b>Muhammad:</b> loss math</p>
+    <p style="font-size:23px;margin-top:6px"><b>Omar:</b> loss ablations</p>
+    <p style="font-size:23px;margin-top:6px"><b>Abdul:</b> evaluation, reproduction</p>
+    <p class="mono" style="font-size:16px;margin-top:16px;color:var(--ink-faint);overflow-wrap:anywhere">github.com/DanishNadar/ CS577_Preformed-A_FinalProject</p>
+  </div>
+  <div class="note" style="left:1130px;top:690px;width:400px;font-size:60px;transform:rotate(-2deg)">Questions?</div>
+  <div class="foot"><span class="who"><i style="background:var(--lime)"></i>Abdul</span><span class="bar"><span style="width:100%"></span></span><span class="where">7 / 7 · 3:20</span></div>
+  <aside data-dur="0:25">
+    <p><b>Abdul:</b> So the loss weights are needed, and the square root isn't, at least on our task. The caveats are synthetic data and a small model, so we don't claim this for VOC. Everything is in the repo and reproduces exactly. Thanks. Questions?</p>
+  </aside>
+</section>
+<!-- ================= B1. ONE PASS ================= -->
+<section class="slide" data-speaker="Danish" data-color="yellow" data-time="Q&amp;A" aria-label="YOLO in one pass">
+  <div class="stop"><span class="num" style="font-size:28px">B1<svg><use href="#numring"/></svg></span></div>
   <h2>One pass, <span class="hl y">one tensor</span></h2>
   <svg class="doodle" style="left:72px;top:250px;width:560px;height:560px" viewBox="0 0 560 560" aria-label="A 7 by 7 grid over three shapes; the cell holding the circle's centre is shaded and predicts two boxes">
     <g filter="url(#rough)">
@@ -235,75 +407,17 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
     <p style="margin-top:20px">Each cell outputs <span class="mono">13 = 2 × [x, y, w, h, conf] + 3</span> class scores, for circle, square and triangle.</p>
     <p style="margin-top:16px">Of the 2 boxes in that cell, the one with the <span class="hl y">higher IoU</span> learns the object. That is the responsibility mask, <span class="mono">(N, 7, 7, 2)</span>.</p>
   </div>
-  <div class="foot"><span class="who"><i style="background:var(--yellow)"></i>Danish</span><span class="bar"><span style="width:18%"></span></span><span class="where">2 / 11 · 0:30</span></div>
-  <aside data-dur="0:50">
+  <div class="foot"><span class="who"><i style="background:var(--yellow)"></i>Danish</span><span class="where">Backup · for questions</span></div>
+  <aside data-dur="Q&amp;A">
+    <p><i>Backup for questions. Show only if asked.</i></p>
     <p><b>Danish:</b> Here's YOLO in one picture. The image is cut into a 7-by-7 grid. The cell that contains an object's centre is responsible for it, like this cell for the circle.</p>
     <p>Each cell predicts two boxes, each with x, y, width, height and a confidence, plus three class scores. That gives 13 numbers per cell, so the whole output is a 7 by 7 by 13 tensor.</p>
     <p>During training, of the two boxes in a cell, the one that overlaps the object more becomes responsible and learns it. Keep that in mind, because the loss treats responsible and non-responsible boxes very differently.</p>
   </aside>
 </section>
-
-<!-- ================= 3. SETUP ================= -->
-<section class="slide" data-speaker="Danish" data-color="yellow" data-time="1:20" aria-label="Our setup">
-  <div class="stop"><span class="num">3<svg><use href="#numring"/></svg></span></div>
-  <h2>Small <span class="hl y">on purpose</span></h2>
-  <div class="panels" style="grid-template-columns:1.05fr 1fr;width:1456px;gap:40px">
-    <div class="panel"><h3>What we built</h3>
-      <p style="margin-bottom:10px"><b>Data:</b> 2,000 train / 500 val synthetic images, 112 × 112, with 1–3 shapes of 8–80 px. The boxes come from the exact rendered pixels.</p>
-      <p style="margin-bottom:10px"><b>Model:</b> 4 conv blocks + 2 FC layers, 3.64 M parameters.</p>
-      <p style="margin-bottom:10px"><b>Training:</b> Adam, lr 10<sup>−3</sup>, batch 32, 30 epochs, minutes per run on a laptop CPU.</p>
-      <p><b>Baseline:</b> mean IoU of the responsible box <span class="hl y num-t">0.576</span> after 30 epochs.</p>
-    </div>
-    <div class="panel"><h3>Where we differ from the paper</h3>
-      <table class="num-t">
-        <tr><th></th><th>Paper</th><th>Ours</th></tr>
-        <tr><td>Input</td><td>448 px</td><td>112 px</td></tr>
-        <tr><td>Backbone</td><td>24 conv, pretrained</td><td>4 conv, from scratch</td></tr>
-        <tr><td>Classes</td><td>20 (VOC)</td><td>3 shapes</td></tr>
-        <tr><td>Output head</td><td>linear</td><td>sigmoid</td></tr>
-        <tr><td>Optimizer</td><td>SGD + schedule</td><td>Adam, constant</td></tr>
-      </table>
-    </div>
-  </div>
-  <div class="note teal" style="left:1150px;top:96px;width:380px;transform:rotate(-3deg)">Every run seeded · 71 tests</div>
-  <div class="foot"><span class="who"><i style="background:var(--yellow)"></i>Danish</span><span class="bar"><span style="width:27%"></span></span><span class="where">3 / 11 · 1:20</span></div>
-  <aside data-dur="0:50">
-    <p><b>Danish:</b> We kept it small so it would train on a laptop CPU. The data is synthetic shapes: circles, squares and triangles, with boxes taken from the exact rendered pixels, so the labels are perfect.</p>
-    <p>The model is the paper's layout shrunk down: four conv blocks and two fully connected layers, 3.6 million parameters. Trained for 30 epochs, the baseline gets a mean IoU of about 0.58 on the responsible box.</p>
-    <p>On the right is where we differ from the paper. The big ones are the sigmoid output head and Adam, and they'll matter later. Everything is seeded and covered by 71 tests. Now Muhammad will walk through the loss.</p>
-  </aside>
-</section>
-
-<!-- ================= 4. THE LOSS ================= -->
-<section class="slide" data-speaker="Muhammad" data-color="teal" data-time="2:10" aria-label="The loss">
-  <div class="stop"><span class="num">4<svg><use href="#numring"/></svg></span></div>
-  <h2>Five terms, <span class="hl t">two tricks</span></h2>
-  <div style="position:absolute;left:72px;top:250px;width:1000px;font-family:var(--math);font-size:38px;line-height:1.75">
-    <div><span class="m">L</span> = <span class="ring"><span class="m">λ</span><sub>coord</sub><svg style="stroke:#d4b200;stroke-width:4"><use href="#ring"/></svg></span> Σ 𝟙<sup>obj</sup> [(<span class="m">x</span> − <span class="m">x̂</span>)² + (<span class="m">y</span> − <span class="m">ŷ</span>)²]</div>
-    <div>&nbsp;&nbsp;+ <span class="m">λ</span><sub>coord</sub> Σ 𝟙<sup>obj</sup> [<span class="ring">(√<span class="m">w</span> − √<span class="m">ŵ</span>)² + (√<span class="m">h</span> − √<span class="m">ĥ</span>)²<svg style="stroke:var(--teal);stroke-width:4;--d:.9s;left:-3%;width:110%;top:-26%;height:152%"><use href="#ring"/></svg></span>]</div>
-    <div>&nbsp;&nbsp;+ Σ 𝟙<sup>obj</sup> (<span class="m">C</span> − <span class="m">Ĉ</span>)²</div>
-    <div>&nbsp;&nbsp;+ <span class="ring"><span class="m">λ</span><sub>noobj</sub><svg style="stroke:var(--pink);stroke-width:4;--d:1.2s"><use href="#ring"/></svg></span> Σ 𝟙<sup>noobj</sup> (<span class="m">C</span> − <span class="m">Ĉ</span>)²</div>
-    <div style="margin-top:26px">&nbsp;&nbsp;+ Σ 𝟙<sup>obj</sup> Σ<sub><span class="m">c</span></sub> (<span class="m">p</span>(<span class="m">c</span>) − <span class="m">p̂</span>(<span class="m">c</span>))²</div>
-  </div>
-  <div class="note" style="left:1130px;top:236px;width:400px">× 5: a box error counts 10× an empty-cell error</div>
-  <div class="note teal" style="left:1130px;top:430px;width:400px">√: the same pixel error costs more on a small box</div>
-  <div class="note pink" style="left:1130px;top:640px;width:400px">× 0.5: about 96 of 98 predictors per image are empty</div>
-  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
-    <path class="draw" pathLength="1" stroke="#b39600" stroke-width="3.5" d="M1115 262 C1000 232 600 232 300 234 C250 235 222 244 210 256" marker-end="url(#head)" style="--d:1.1s"/>
-    <path class="draw" pathLength="1" stroke="var(--teal-ink)" stroke-width="3.5" d="M1115 460 C1000 450 860 400 775 358" marker-end="url(#head)" style="--d:1.3s"/>
-    <path class="draw" pathLength="1" stroke="var(--pink-ink)" stroke-width="3.5" d="M1115 680 C1000 572 700 560 320 560 C260 560 228 556 205 546" marker-end="url(#head)" style="--d:1.5s"/>
-  </svg>
-  <div class="foot"><span class="who"><i style="background:var(--teal)"></i>Muhammad</span><span class="bar"><span style="width:36%"></span></span><span class="where">4 / 11 · 2:10</span></div>
-  <aside data-dur="1:00">
-    <p><b>Muhammad:</b> This is the paper's loss, equation 3. It's all sum-squared error, in five terms: box centre, box size, confidence for boxes with an object, confidence for boxes without one, and class probabilities.</p>
-    <p>The two tricks are circled. Lambda-coord equals 5 multiplies the box terms. Lambda-noobj equals 0.5 shrinks the empty-box confidence term. Since about 96 of the 98 predictors in an image are empty, that term would otherwise dominate.</p>
-    <p>And the size term compares square roots of width and height instead of the raw values. We implemented each term as its own function, so we could test and swap them independently.</p>
-  </aside>
-</section>
-
-<!-- ================= 5. GRADIENTS ================= -->
-<section class="slide" data-speaker="Muhammad" data-color="teal" data-time="3:10" aria-label="What the gradient sees">
-  <div class="stop"><span class="num">5<svg><use href="#numring"/></svg></span></div>
+<!-- ================= B2. GRADIENTS ================= -->
+<section class="slide" data-speaker="Muhammad" data-color="teal" data-time="Q&amp;A" aria-label="What the gradient sees">
+  <div class="stop"><span class="num" style="font-size:28px">B2<svg><use href="#numring"/></svg></span></div>
   <h2>What the <span class="hl t">gradient</span> sees</h2>
   <div class="panels" style="grid-template-columns:1fr 1fr;width:1456px;gap:40px;margin-top:44px;align-items:stretch">
     <div class="panel"><h3>The square root</h3>
@@ -321,17 +435,17 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
     </div>
   </div>
   <p class="small" style="position:absolute;left:72px;top:782px">Derived by hand. The numerical comparison against autograd from our proposal has not been run yet.</p>
-  <div class="foot"><span class="who"><i style="background:var(--teal)"></i>Muhammad</span><span class="bar"><span style="width:45%"></span></span><span class="where">5 / 11 · 3:10</span></div>
-  <aside data-dur="0:50">
+  <div class="foot"><span class="who"><i style="background:var(--teal)"></i>Muhammad</span><span class="where">Backup · for questions</span></div>
+  <aside data-dur="Q&amp;A">
+    <p><i>Backup for questions. Show only if asked.</i></p>
     <p><b>Muhammad:</b> Why should these help? Look at the gradients. For the size term with the square root, the gradient for a small error delta is about delta over 2w. It's inversely proportional to the box size. So the same width error pulls seven times harder on a box of width 0.1 than on one of width 0.7. Without the square root, the gradient is 2 delta for every box.</p>
     <p>For the empty cells, every non-responsible predictor contributes a gradient of 2 lambda C-hat, pushing its confidence to zero, and there are about 96 of them per image against about 2 responsible ones. Lambda-noobj halves that crowd and lambda-coord boosts the boxes, a ten-to-one ratio.</p>
     <p>These derivations are by hand. We haven't yet run the autograd comparison from our proposal. Omar will now show what happens when you remove each trick.</p>
   </aside>
 </section>
-
-<!-- ================= 6. ABLATION DESIGN ================= -->
-<section class="slide" data-speaker="Omar" data-color="pink" data-time="4:00" aria-label="Ablation design">
-  <div class="stop"><span class="num">6<svg><use href="#numring"/></svg></span></div>
+<!-- ================= B3. ABLATION DESIGN ================= -->
+<section class="slide" data-speaker="Omar" data-color="pink" data-time="Q&amp;A" aria-label="Ablation design">
+  <div class="stop"><span class="num" style="font-size:28px">B3<svg><use href="#numring"/></svg></span></div>
   <h2>Take each trick <span class="hl p">away</span></h2>
   <div style="position:absolute;left:72px;top:250px;width:1000px">
     <table class="num-t">
@@ -355,113 +469,17 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
     <p style="margin-top:10px">Same data, initialization and shuffle order per seed.</p>
     <p style="margin-top:10px">The code <span class="hl p">refuses to run</span> if anything but the loss differs.</p>
   </div>
-  <div class="foot"><span class="who"><i style="background:var(--pink)"></i>Omar</span><span class="bar"><span style="width:55%"></span></span><span class="where">6 / 11 · 4:00</span></div>
-  <aside data-dur="0:50">
+  <div class="foot"><span class="who"><i style="background:var(--pink)"></i>Omar</span><span class="where">Backup · for questions</span></div>
+  <aside data-dur="Q&amp;A">
+    <p><i>Backup for questions. Show only if asked.</i></p>
     <p><b>Omar:</b> Here's the experiment. The paper loss is the reference. The proposal's two ablations: set both weights to 1, and drop the square root. We added three more to separate the effects: each weight alone, and both ablations together.</p>
     <p>Every variant runs on three seeds, 18 runs total. Runs with the same seed share the same data, initialization and shuffle order, and the code refuses to start if anything other than the loss differs.</p>
     <p>I also logged the gradients Muhammad just derived. At epoch 1, even with lambda-noobj at 0.5, the empty-cell gradient is almost twice the object one. With lambda 1 it's 2.7 times.</p>
   </aside>
 </section>
-
-<!-- ================= 7. RESULT 1 ================= -->
-<section class="slide" data-speaker="Omar" data-color="pink" data-time="4:50" aria-label="Equal weights collapse">
-  <div class="stop"><span class="num">7<svg><use href="#numring"/></svg></span></div>
-  <h2>Equal weights: <span class="hl p">training collapses</span></h2>
-  <figure class="print" style="left:72px;top:250px;width:860px;transform:rotate(-1.2deg)">
-    <img src="img/iouCurves.png" alt="Validation mean IoU per epoch for six loss variants over three seeds. unitWeights stays near 0.1 on two seeds while the paper loss reaches about 0.56.">
-    <figcaption>Validation mean IoU per epoch. Thin lines are single seeds.</figcaption>
-  </figure>
-  <div class="note" style="left:300px;top:394px;width:420px;font-size:30px;color:var(--pink-ink);transform:rotate(-2deg)">2 seeds stuck at 0.1 for all 30 epochs</div>
-  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
-    <path class="draw" pathLength="1" stroke="var(--pink-ink)" stroke-width="3.5" d="M560 470 C580 520 600 555 612 584" marker-end="url(#head)" style="--d:1.3s"/>
-  </svg>
-  <div style="position:absolute;left:1000px;top:250px;width:530px">
-    <div style="display:flex;gap:40px">
-      <div class="stat num-t">0.22<small><span class="chip" style="font-size:18px"><i style="background:var(--v-unit)"></i>unitWeights</span> mean IoU</small></div>
-      <div class="stat num-t">0.56<small><span class="chip" style="font-size:18px"><i style="background:var(--v-paper)"></i>paper</span> mean IoU</small></div>
-    </div>
-    <p style="margin-top:26px">At epoch 1 the gradient spikes to a peak norm of <b class="num-t">2,721</b>, against <b class="num-t">127</b> for the paper loss. The confidences get pushed to 0, the sigmoid head saturates, and two of the three seeds never recover.</p>
-    <p style="margin-top:16px">Neither weight alone does this: <span class="chip" style="font-size:20px"><i style="background:var(--v-noobj)"></i>unitNoobj</span> 0.56, <span class="chip" style="font-size:20px"><i style="background:var(--v-coord)"></i>unitCoord</span> 0.52. It's the <span class="hl p">ratio</span> that matters.</p>
-    <div style="display:flex;align-items:center;gap:16px;margin-top:22px">
-      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true"><path class="draw" pathLength="1" d="M8 32 L24 48 L54 10" stroke="var(--teal-ink)" stroke-width="7" style="--d:1.2s"/></svg>
-      <span class="note" style="position:static;font-size:40px">Paper's claim: supported</span>
-    </div>
-  </div>
-  <div class="foot"><span class="who"><i style="background:var(--pink)"></i>Omar</span><span class="bar"><span style="width:64%"></span></span><span class="where">7 / 11 · 4:50</span></div>
-  <aside data-dur="1:00">
-    <p><b>Omar:</b> First result: setting both weights to 1 breaks training. Mean IoU drops from 0.56 to 0.22. Two seeds stay stuck near 0.1 for all 30 epochs, and the third only recovers after epoch 11.</p>
-    <p>The logs show why. In the first epoch, the gradient norm spikes to over 2,700, against about 130 for the paper loss. That pushes every confidence output to zero, the sigmoid saturates, and the gradients vanish, so the model can't climb back out.</p>
-    <p>Neither weight alone causes it: unitNoobj matches the paper, and unitCoord is only a little worse. What matters is the ratio between the coordinate weight and the no-object weight. So the paper's first claim holds.</p>
-  </aside>
-</section>
-
-<!-- ================= 8. RESULT 2 ================= -->
-<section class="slide" data-speaker="Omar" data-color="pink" data-time="5:50" aria-label="No square root, no worse">
-  <div class="stop"><span class="num">8<svg><use href="#numring"/></svg></span></div>
-  <h2>No square root: <span class="hl p">no worse</span></h2>
-  <figure class="print" style="left:72px;top:250px;width:820px;transform:rotate(1deg)">
-    <img src="img/iouBySize.png" alt="Final mean IoU by object size for six variants. directWh matches paper on small objects and beats it on large objects.">
-    <figcaption>Final mean IoU by object size, mean ± std over 3 seeds.</figcaption>
-  </figure>
-  <div class="note" style="left:200px;top:372px;width:260px;font-size:30px;color:var(--pink-ink);transform:rotate(-3deg)">Tied on small boxes</div>
-  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
-    <path class="draw" pathLength="1" stroke="var(--pink-ink)" stroke-width="3.5" d="M250 420 C246 440 240 458 232 478" marker-end="url(#head)" style="--d:1.3s"/>
-  </svg>
-  <div style="position:absolute;left:960px;top:250px;width:570px">
-    <table class="num-t" style="font-size:24px">
-      <tr><th></th><th><span class="chip" style="font-size:20px"><i style="background:var(--v-paper)"></i>paper</span></th><th><span class="chip" style="font-size:20px"><i style="background:var(--v-direct)"></i>directWh</span></th></tr>
-      <tr><td>Small objects</td><td>0.386</td><td>0.382</td></tr>
-      <tr><td>Large objects</td><td>0.758</td><td><b>0.794</b> (3/3 seeds)</td></tr>
-      <tr><td>Recall@0.5</td><td>0.286</td><td><b>0.427</b> (3/3)</td></tr>
-      <tr><td>IoU std over seeds</td><td>0.049</td><td><b>0.016</b></td></tr>
-    </table>
-    <p style="margin-top:20px">The square root was supposed to help <span class="hl p">small boxes</span>. It doesn't, here.</p>
-    <div style="display:flex;align-items:center;gap:16px;margin-top:16px">
-      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true"><path class="draw" pathLength="1" d="M12 12 L48 48 M48 12 L12 48" stroke="var(--pink-ink)" stroke-width="7" style="--d:1.2s"/></svg>
-      <span class="note pink" style="position:static;font-size:40px">Not supported on our task</span>
-    </div>
-    <p class="small" style="margin-top:10px">Our guesses, not yet tested: the sigmoid bounds w and h, Adam rescales updates, and our sizes span only 10×.</p>
-  </div>
-  <div class="foot"><span class="who"><i style="background:var(--pink)"></i>Omar</span><span class="bar"><span style="width:73%"></span></span><span class="where">8 / 11 · 5:50</span></div>
-  <aside data-dur="0:50">
-    <p><b>Omar:</b> Second result, which surprised us. Dropping the square root didn't hurt. On small objects, where it's supposed to help, the two are tied. On large objects, regressing w and h directly is better on all three seeds, and it's also much more stable across seeds.</p>
-    <p>So on our task the square-root trick isn't needed. We have guesses why, and we haven't tested them: our sigmoid head already bounds width and height, Adam rescales updates, and our box sizes only span a factor of ten. So we don't claim this holds on VOC. Abdul will show what this looks like as an actual detector.</p>
-  </aside>
-</section>
-
-<!-- ================= 9. mAP ================= -->
-<section class="slide" data-speaker="Abdul" data-color="lime" data-time="6:40" aria-label="Detection mAP">
-  <div class="stop"><span class="num">9<svg><use href="#numring"/></svg></span></div>
-  <h2>As a detector: <span class="hl b">bigger gaps</span></h2>
-  <figure class="print" style="left:72px;top:250px;width:840px;transform:rotate(-.8deg)">
-    <img src="img/mapByVariant.png" alt="mAP at IoU 0.5, 0.75 and 0.5 to 0.95 for six variants. directWh is highest; unitWeights is near zero.">
-    <figcaption>PASCAL VOC average precision on the validation split, 3 seeds.</figcaption>
-  </figure>
-  <div class="note" style="left:470px;top:410px;width:330px;font-size:30px;transform:rotate(-2deg)">Equal weights: almost no detections</div>
-  <svg class="doodle" style="left:0;top:0;width:1600px;height:900px" viewBox="0 0 1600 900" filter="url(#rough)" aria-hidden="true">
-    <path class="draw ink" pathLength="1" stroke-width="3.5" d="M470 450 C380 480 290 560 250 640" marker-end="url(#head)" style="--d:1.3s"/>
-  </svg>
-  <div style="position:absolute;left:980px;top:250px;width:550px">
-    <p style="font:400 34px/1 var(--marker);text-transform:uppercase;margin-bottom:12px">mAP @ IoU 0.5</p>
-    <div class="bars num-t" style="display:grid;grid-template-columns:200px 1fr;row-gap:14px;align-items:center;font-size:24px">
-      <span class="chip" style="font-size:20px"><i style="background:var(--v-paper)"></i>paper</span><span style="display:flex;align-items:center;gap:12px"><b style="display:block;height:26px;width:calc(0.380 * 560px);background:var(--v-paper);border-radius:3px 8px 4px 6px"></b>0.380</span>
-      <span class="chip" style="font-size:20px"><i style="background:var(--v-unit)"></i>unitWeights</span><span style="display:flex;align-items:center;gap:12px"><b style="display:block;height:26px;width:calc(0.011 * 560px);background:var(--v-unit)"></b>0.011</span>
-      <span class="chip" style="font-size:20px"><i style="background:var(--v-direct)"></i>directWh</span><span style="display:flex;align-items:center;gap:12px"><b style="display:block;height:26px;width:calc(0.493 * 560px);background:var(--v-direct);border-radius:3px 8px 4px 6px"></b>0.493</span>
-    </div>
-    <p style="margin-top:26px">Same ranking as IoU, but a gap of <b>+0.11</b> instead of +0.02, because mAP also scores the confidence.</p>
-    <p style="margin-top:16px">We retrained all 18 runs on a second machine. <span class="hl b">Every number matched</span>, to within 10<sup>−15</sup>.</p>
-  </div>
-  <div class="foot"><span class="who"><i style="background:var(--lime)"></i>Abdul</span><span class="bar"><span style="width:82%"></span></span><span class="where">9 / 11 · 6:40</span></div>
-  <aside data-dur="0:50">
-    <p><b>Abdul:</b> I evaluated all 18 final checkpoints as real detectors, with PASCAL-style mAP. The ranking is the same as IoU: equal weights basically detect nothing, with an mAP of 0.01, and dropping the square root is best, at 0.49 against 0.38.</p>
-    <p>The gap is much bigger in mAP than in IoU, because mAP also depends on the confidence ranking, not just where the box is.</p>
-    <p>I also retrained all 18 runs from scratch on a different machine. Every number matched Omar's results exactly, so these results are reproducible from the repo.</p>
-  </aside>
-</section>
-
-<!-- ================= 10. FAILURES ================= -->
-<section class="slide" data-speaker="Abdul" data-color="lime" data-time="7:30" aria-label="Where it fails">
-  <div class="stop"><span class="num">10<svg><use href="#numring"/></svg></span></div>
+<!-- ================= B4. FAILURES ================= -->
+<section class="slide" data-speaker="Abdul" data-color="lime" data-time="Q&amp;A" aria-label="Where it fails">
+  <div class="stop"><span class="num" style="font-size:28px">B4<svg><use href="#numring"/></svg></span></div>
   <h2>Most misses are <span class="hl b">shy, not wrong</span></h2>
   <div style="position:absolute;left:72px;top:256px;width:560px">
     <p>With the paper loss, the share of objects <b>missed</b>:</p>
@@ -484,43 +502,11 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
     <path class="draw ink" pathLength="1" stroke-width="3.5" d="M925 740 C870 720 830 680 814 632" marker-end="url(#head)" style="--d:1.3s"/>
     <path class="draw ink" pathLength="1" stroke-width="3.5" d="M1300 730 C1340 712 1362 680 1368 648" marker-end="url(#head)" style="--d:1.5s"/>
   </svg>
-  <div class="foot"><span class="who"><i style="background:var(--lime)"></i>Abdul</span><span class="bar"><span style="width:91%"></span></span><span class="where">10 / 11 · 7:30</span></div>
-  <aside data-dur="1:00">
+  <div class="foot"><span class="who"><i style="background:var(--lime)"></i>Abdul</span><span class="where">Backup · for questions</span></div>
+  <aside data-dur="Q&amp;A">
+    <p><i>Backup for questions. Show only if asked.</i></p>
     <p><b>Abdul:</b> Next I asked where the detectors fail. At the usual 0.2 score threshold, the paper loss misses 65% of objects. But if I lower the threshold to 0.01, only 20% are truly missed. The boxes are there, they're just under-confident. That comes from YOLO's confidence target being the IoU, multiplied by the class probability.</p>
     <p>The real weakness is small objects. Anything under 24 pixels is less than two grid cells wide, and every loss fails on it. Even at a 0.01 threshold, 41% get a loose box and 45% are missed. You can see it in the examples: unitWeights finds nothing, directWh finds the big and medium shapes, and nobody finds the small ones. That's the case the square root should have fixed, and it didn't.</p>
-  </aside>
-</section>
-
-<!-- ================= 11. VERDICT ================= -->
-<section class="slide" data-speaker="Abdul" data-color="lime" data-time="8:30" aria-label="The verdict">
-  <div class="stop"><span class="num">11<svg><use href="#numring"/></svg></span></div>
-  <h2>The <span class="hl y">verdict</span></h2>
-  <div style="position:absolute;left:72px;top:250px;width:1000px">
-    <div style="display:flex;gap:22px;align-items:flex-start">
-      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true" style="margin-top:4px"><path class="draw" pathLength="1" d="M8 32 L24 48 L54 10" stroke="var(--teal-ink)" stroke-width="7" style="--d:.6s"/></svg>
-      <div><p style="font:400 50px/1.05 var(--marker);text-transform:uppercase"><span class="m" style="text-transform:none">λ</span>coord / <span class="m" style="text-transform:none">λ</span>noobj: needed</p>
-      <p style="margin-top:8px">Equal weights break detection on every seed (mAP 0.011), and IoU stays collapsed on 2 of 3. What matters is coordinates weighted well above the empty cells.</p></div>
-    </div>
-    <div style="display:flex;gap:22px;align-items:flex-start;margin-top:40px">
-      <svg class="mark" viewBox="0 0 60 60" filter="url(#rough)" aria-hidden="true" style="margin-top:4px"><path class="draw" pathLength="1" d="M12 12 L48 48 M48 12 L12 48" stroke="var(--pink-ink)" stroke-width="7" style="--d:1s"/></svg>
-      <div><p style="font:400 50px/1.05 var(--marker);text-transform:uppercase">√w, √h: not needed here</p>
-      <p style="margin-top:8px">Direct w, h was as good or better, even on small objects. Small objects are limited by the grid, not by the loss.</p></div>
-    </div>
-    <p class="small" style="margin-top:40px">Caveats: synthetic shapes, a 4-layer model, 3 seeds, a sigmoid head and Adam. These results don't carry over to VOC.</p>
-  </div>
-  <div class="panel" style="position:absolute;left:1130px;top:256px;width:400px">
-    <h3>Who did what</h3>
-    <p style="font-size:23px"><b>Danish:</b> model, data, baseline</p>
-    <p style="font-size:23px;margin-top:6px"><b>Muhammad:</b> loss math</p>
-    <p style="font-size:23px;margin-top:6px"><b>Omar:</b> loss ablations</p>
-    <p style="font-size:23px;margin-top:6px"><b>Abdul:</b> evaluation, reproduction</p>
-    <p class="mono" style="font-size:16px;margin-top:16px;color:var(--ink-faint);overflow-wrap:anywhere">github.com/DanishNadar/ CS577_Preformed-A_FinalProject</p>
-  </div>
-  <div class="note" style="left:1130px;top:690px;width:400px;font-size:60px;transform:rotate(-2deg)">Questions?</div>
-  <div class="foot"><span class="who"><i style="background:var(--lime)"></i>Abdul</span><span class="bar"><span style="width:100%"></span></span><span class="where">11 / 11 · 8:30</span></div>
-  <aside data-dur="0:40">
-    <p><b>Abdul:</b> So, the verdict. The loss weights are needed: with equal weights, detection breaks on every seed, and IoU stays collapsed on two of three. What matters is keeping the coordinate weight well above the no-object weight. The square root is not needed on our task: predicting width and height directly was as good or better, even on small objects, which are limited by the grid rather than the loss.</p>
-    <p>The caveats: this is synthetic data, a small model and three seeds, so we don't claim it carries over to VOC. Everything is in the repo and reproduces exactly. Thanks, we're happy to take questions.</p>
   </aside>
 </section>
 
@@ -532,7 +518,7 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
   <button id="next" type="button" aria-label="Next slide">Next</button>
   <button id="notesBtn" type="button" aria-controls="notes" aria-expanded="false">Notes</button>
 </nav>
-<section class="notes-panel" id="notes" aria-label="Speaker notes"><h4 id="notesHead"></h4><div id="notesBody"></div></section>
+<section class="notes-panel" id="notes" aria-label="Speaker notes"><h2 id="notesHead"></h2><div id="notesBody"></div></section>
 
 <script>
 (() => {
@@ -561,8 +547,10 @@ body.awake .nav,.nav:hover,.nav:focus-within{opacity:1}
     document.getElementById('prev').disabled = i === 0;
     document.getElementById('next').disabled = i === slides.length - 1;
     const s = slides[i], aside = s.querySelector('aside');
-    document.getElementById('notesHead').textContent =
-      `${i + 1} / ${slides.length} · ${s.dataset.speaker} · starts ${s.dataset.time} · about ${aside ? aside.dataset.dur : ''}`;
+    const num = s.querySelector('.num').firstChild.textContent.trim();
+    document.getElementById('notesHead').textContent = s.dataset.time === 'Q&A'
+      ? `Backup ${num} · ${s.dataset.speaker} · for questions only`
+      : `${num} / 7 · ${s.dataset.speaker} · starts ${s.dataset.time} · about ${aside ? aside.dataset.dur : ''}`;
     document.getElementById('notesBody').innerHTML = aside ? aside.innerHTML : '';
     if (!fromHash) history.replaceState(null, '', `#${i + 1}`);
   }
