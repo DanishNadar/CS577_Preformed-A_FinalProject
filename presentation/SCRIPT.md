@@ -23,19 +23,19 @@
 
 **[SLIDE 1 · Title. On screen when you start.]**
 
-> "Hi, we're team Pre-formed-A. Our paper is YOLOv1, which predicts every box in a single pass by regression.
->
-> The paper says its loss only works because of two tricks: the loss weights, and square-root box sizes. We built it and took each trick away."
+> Hi everyone, we're team Pre-formed-A. For our project, we looked at YOLOv1, an object detection model that predicts bounding boxes in a single pass.
+> 
+> We wanted to understand how important two of its loss function design choices actually are: loss weighting and square-root box dimensions. So, we recreated the loss and tested what happens when we remove each one.
 
 **[Press → to SLIDE 2 · Our setup]**
 
-> "YOLO cuts the image into a 7-by-7 grid, and each cell predicts two boxes.
+> "YOLO divides an image into a 7-by-7 grid, with each cell predicting two bounding boxes.
 >
-> We kept it small so it trains on a laptop CPU: synthetic shapes with perfect labels, a four-layer model, and a baseline IoU of about 0.58.
+> To keep training manageable on a laptop CPU, we used synthetic shapes and a simple four-layer model, achieving a baseline IoU of about 0.58.
 >
-> Two differences from the paper matter later: a sigmoid output head and the Adam optimizer.
+> We also used a sigmoid output layer and the Adam optimizer, which become important when interpreting our results.
 >
-> Muhammad?"
+> I'll hand it over to Muhammad to explain the loss function."
 
 ---
 
